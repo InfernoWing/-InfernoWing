@@ -53,6 +53,19 @@ async function open(browser, view) {
     await page.click('#avgBtn'); await page.waitForTimeout(250);
     ok(`${label}: "점수 평균" 창이 열리고 반별·학교별 전환됨`, await (async () => { const a = await page.$eval('#avgBody', e => e.innerText.length > 0); await page.click('#avgModeSeg [data-m="school"]'); return a && await page.$eval('#avgModeSeg [data-m="school"]', e => e.classList.contains('active')); })());
     await page.click('#closeAvgModal');
+    if (label === '컴퓨터') {   /* 직보는 수학 시험 전날로 고정 — "직보만 보기"를 켰을 때만 그날에 알약이 뜸 */
+      const T = new Date(); if (T.getDate() < 3) T.setDate(T.getDate() + 3);
+      const kk = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const mathDay = kk(T); const eve = new Date(T); eve.setDate(eve.getDate() - 1); const eveKey = kk(eve);
+      await page.evaluate(m => window.__mockfs.seed('exams', 'ex3', { school: '가짜중', grade: '중1', examName: '직보확인용', startDate: m, endDate: m, mathDate: m }), mathDay);
+      await page.waitForTimeout(400);
+      const pillDays = () => page.$$eval('#calGrid .exam-pill', ps => ps.map(p => { const c = p.closest('[data-date],[data-key]'); return (c && (c.dataset.date || c.dataset.key)) || '?'; }));
+      ok('직보만 보기 끄면 수학 전날에 알약이 안 뜸', !(await pillDays()).includes(eveKey) || eveKey === mathDay);
+      await page.evaluate(() => document.getElementById('makeupOnly').click()); await page.waitForTimeout(400);
+      const on = await pillDays();
+      ok('직보만 보기 켜면 수학 시험 전날에만 알약이 뜸', on.length === 1 && on[0] === eveKey, on.join(','));
+      await page.evaluate(() => document.getElementById('makeupOnly').click()); await page.waitForTimeout(300);
+    }
     const tabs = await page.$$eval('.tab-btn[data-tab]', b => b.map(x => x.dataset.tab));
     ok(`${label}: 탭 ${tabs.length}개 찾음`, tabs.length >= 5, tabs.join(','));
     for (const t of tabs) {
