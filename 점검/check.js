@@ -73,6 +73,13 @@ async function open(browser, view) {
     await page.waitForTimeout(400);
     ok(`${label}: 최근 검색어가 2개만 보임`, await page.$$eval('#recentSearch .rs-chip:not(.clear)', c => c.length) === 2);
     await page.evaluate(() => { document.getElementById('calSchoolSearch').value = ''; document.getElementById('calSchoolSearch').dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.tab-btn[data-tab="calendar"]').click(); });
+    if (label === '컴퓨터') {   /* 날짜 "요약" — 학교별로 학생 이름과 반이 나옴 */
+      const tk = await page.evaluate(() => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); });
+      await page.evaluate(d => document.querySelector(`.day-summary-btn[data-summary="${d}"]`).click(), tk); await page.waitForTimeout(250);
+      const sum = await page.$eval('#daySummaryText', e => e.value);
+      ok('날짜 요약에 학교별 학생 이름·반이 나옴', sum.includes('가짜중') && sum.includes('가짜학생1') && sum.includes('1T1'), sum.split('\n').slice(0, 4).join(' / '));
+      await page.evaluate(() => document.getElementById('daySummaryModal').classList.remove('active'));
+    }
     const tabs = await page.$$eval('.tab-btn[data-tab]', b => b.map(x => x.dataset.tab));
     ok(`${label}: 탭 ${tabs.length}개 찾음`, tabs.length >= 5, tabs.join(','));
     for (const t of tabs) {

@@ -7917,6 +7917,10 @@ function daySummaryExamText(key, list){
     const label = `${shortSchool(e.school)} ${e.grade||""}`.trim();
     const isMath = !!e.mathDate && e.mathDate === key;
     bySchool.push(`${label} · ${ss.length}명${isMath ? " · 수학" : ""}`);
+    /* 학교 아래에 학생 이름과 반을 적습니다 */
+    [...ss].sort((x,y)=> (x.name||"").localeCompare(y.name||"")).forEach(s=>{
+      bySchool.push(`  - ${s.name}${s.regularClass ? " · " + s.regularClass : ""}`);
+    });
     total += ss.length;
     ss.forEach(s=>{
       const t = mgmtTeacherOf(s) || "담임 미지정";
