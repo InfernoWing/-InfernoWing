@@ -2138,6 +2138,7 @@
     <p class="panel-desc">학교·학년·담임 선생님·반을 등록해두면, 시험정보 입력과 캘린더에 자동으로 연동돼요. 여러 명을 체크해서 한 번에 바꿀 수 있습니다.</p>
 
     <datalist id="schoolList"></datalist>
+    <datalist id="calSchoolList"></datalist>   <!-- 달력 검색칸 휴대폰용: 맞는 학교 2곳만 -->
     <datalist id="teacherList"></datalist>
     <datalist id="regularClassList"></datalist>
     <datalist id="examClassList"></datalist>
@@ -4233,14 +4234,14 @@ function pushRecent(q){
   if(q.length < 2) return;
   let list = readRecent().filter(x=> x !== q);
   list.unshift(q);
-  list = list.slice(0, 6);
+  list = list.slice(0, 2);   /* 최근 검색어는 2개만 (휴대폰에서 길게 늘어나 타자를 가리던 것) */
   try{ localStorage.setItem(RECENT_KEY, JSON.stringify(list)); }catch(e){}
   renderRecent();
 }
 function renderRecent(){
   const box = document.getElementById("recentSearch");
   if(!box) return;
-  const list = readRecent();
+  const list = readRecent().slice(0, 2);   /* 예전에 6개까지 저장된 것도 2개만 보여줌 */
   const typing = document.getElementById("studentSearch").value.trim();
   box.innerHTML = (list.length === 0 || typing) ? "" :
     `<span class="rs-label">최근</span>` +
@@ -7699,6 +7700,17 @@ document.getElementById("hideEmptyExams").addEventListener("change", renderCalen
 const calSchoolInput = document.getElementById("calSchoolSearch");
 const calSchoolClearBtn = document.getElementById("calSchoolClear");
 const calSchoolHit = document.getElementById("calSchoolHit");
+/* 휴대폰에서는 자동완성 목록이 학교 전체로 길게 떠서 타자를 가리므로, 맞는 학교 2곳만 보여줍니다 (컴퓨터는 그대로) */
+const phoneMq = window.matchMedia("(max-width:700px)");
+function updateCalSchoolSuggest(){
+  if(!phoneMq.matches){ calSchoolInput.setAttribute("list", "schoolList"); return; }
+  calSchoolInput.setAttribute("list", "calSchoolList");
+  const q = calSchoolInput.value.trim();
+  const names = q ? [...document.querySelectorAll("#schoolList option")].map(o=>o.value).filter(v=> schoolMatchesQuery(v, q)).slice(0, 2) : [];
+  document.getElementById("calSchoolList").innerHTML = names.map(v=>`<option value="${escapeHtml(v)}">`).join("");
+}
+calSchoolInput.addEventListener("input", updateCalSchoolSuggest);
+calSchoolInput.addEventListener("focus", updateCalSchoolSuggest);
 
 function renderSchoolHit(){
   calSchoolClearBtn.classList.toggle("show", !!calSchoolQ);

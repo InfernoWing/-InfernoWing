@@ -66,6 +66,13 @@ async function open(browser, view) {
       ok('직보만 보기 켜면 수학 시험 전날에만 알약이 뜸', on.length === 1 && on[0] === eveKey, on.join(','));
       await page.evaluate(() => document.getElementById('makeupOnly').click()); await page.waitForTimeout(300);
     }
+    /* 검색 목록은 길게 늘어나지 않음 — 휴대폰 자동완성 2곳 이하, 최근 검색어 2개 이하 */
+    await page.evaluate(() => { const i = document.getElementById('calSchoolSearch'); i.value = '가'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+    if (label === '휴대폰') ok('휴대폰: 학교 검색 자동완성이 2곳 이하', await page.$eval('#calSchoolSearch', e => e.getAttribute('list')) === 'calSchoolList' && await page.$$eval('#calSchoolList option', o => o.length <= 2));
+    await page.evaluate(() => { localStorage.setItem('kladi_recentsearch', JSON.stringify(['가나', '가락', '가원', '가람'])); document.querySelector('.tab-btn[data-tab="students"]').click(); document.getElementById('studentSearch').dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.waitForTimeout(400);
+    ok(`${label}: 최근 검색어가 2개만 보임`, await page.$$eval('#recentSearch .rs-chip:not(.clear)', c => c.length) === 2);
+    await page.evaluate(() => { document.getElementById('calSchoolSearch').value = ''; document.getElementById('calSchoolSearch').dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.tab-btn[data-tab="calendar"]').click(); });
     const tabs = await page.$$eval('.tab-btn[data-tab]', b => b.map(x => x.dataset.tab));
     ok(`${label}: 탭 ${tabs.length}개 찾음`, tabs.length >= 5, tabs.join(','));
     for (const t of tabs) {
