@@ -64,6 +64,9 @@ async function open(browser, view) {
       await page.evaluate(() => document.getElementById('makeupOnly').click()); await page.waitForTimeout(400);
       const on = await pillDays();
       ok('직보만 보기 켜면 수학 시험 전날에만 알약이 뜸', on.length === 1 && on[0] === eveKey, on.join(','));
+      const weekend = eve.getDay() === 0 || eve.getDay() === 6;   /* 직보 날짜가 토·일이면 시간 안 씀, 아니고 시험 기간 밖이면 4시 */
+      const mk = await page.$$eval('#calGrid .exam-pill .mk-time', e => e.map(x => x.textContent));
+      ok('직보만 보기 알약의 시간 메모 (토·일 없음 / 시험 없는 날 4시)', weekend ? mk.length === 0 : (mk.length === 1 && mk[0] === '4시'), mk.join(','));
       await page.evaluate(k => document.querySelector(`.day-summary-btn[data-summary="${k}"]`).click(), eveKey); await page.waitForTimeout(250);
       const msum = await page.$eval('#daySummaryText', e => e.value);
       ok('직보만 보기 요약에 학교별 학생 이름·반이 나옴', msum.includes('직보 요약') && msum.includes('가짜중') && msum.includes('가짜학생1') && msum.includes('1T1'), msum.split('\n').slice(0, 4).join(' / '));

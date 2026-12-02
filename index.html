@@ -804,6 +804,7 @@
   .exam-pill[class*=" t"]:not(.math):not(.past) .count{background:color-mix(in srgb, var(--pc) 16%, var(--paper-card)); color:var(--pt);}
   .cl-item[class*=" t"]:not(.math) .cnt{background:color-mix(in srgb, var(--pc) 16%, var(--paper-card)); color:var(--pt);}
   .exam-pill:hover{filter:brightness(0.97); border-color:var(--pc);}
+  .exam-pill .mk-time{ flex:none; font-size:10px; font-weight:800; margin-left:auto; padding:0 4px; border-radius:6px; background:rgba(255,255,255,.55); }
   .exam-pill .label{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
   .exam-pill .count{
     background:var(--pc); color:var(--c1); border-radius:999px; min-width:16px; height:16px;
@@ -7231,6 +7232,25 @@ function examCalMakeupDatesOf(e){
   return set;
 }
 function examCalHasMakeup(e){ return examCalMakeupDatesOf(e).size > 0; }
+/* 직보 자동 시간 — 직보는 수학 시험 전날. 그날이 그 학교 시험 기간 안이면 "1시", 아니면 "4시", 토·일요일이면 시간을 쓰지 않습니다.
+   직접 입력한 시간이 있는 학생은 입력한 시간이 우선이라, 입력 안 한 학생이 한 명이라도 있을 때만 붙입니다. */
+function makeupAutoTime(e, key){
+  const dow = toDate(key).getDay();
+  if(dow === 0 || dow === 6) return "";
+  return (e.startDate && e.endDate && key >= e.startDate && key <= e.endDate) ? "1시" : "4시";
+}
+function makeupExplicitTimes(e, key){   /* 학생 이름 → 직접 입력한 시간 (시간을 입력한 경우만) */
+  const m = new Map();
+  makeupGroupsOf(e).filter(g=> g.date === key && g.time).forEach(g=> g.names.forEach(n=> m.set(n, g.time)));
+  return m;
+}
+function makeupAutoTimeFor(e, key){
+  const auto = makeupAutoTime(e, key);
+  if(!auto) return "";
+  const ex = makeupExplicitTimes(e, key);
+  const ss = calStudentsForExam(e);
+  return (ss.length === 0 || ss.some(s=> !ex.has(s.name))) ? auto : "";
+}
 function visibleExams(opts){
   const ignoreTb = !!(opts && opts.ignoreTb);
   const teacherFilter = document.getElementById("calFilterTeacher").value;
@@ -7558,7 +7578,8 @@ function renderCalendar(){
       const isMath = !!e.mathDate && e.mathDate === key;
       if(isMath) sawMathPill = true;
       const tip = `${escapeHtml(full)} · ${count}명` + (e.mathDate ? ` · 수학 ${escapeHtml(fmtWithDow(e.mathDate))}` : "");
-      return `<div class="exam-pill ${tbGroupOf(e).cls} ${state} ${isMath?"math":""}" data-exam="${e.id}" title="${tip}"><span class="label">${escapeHtml(label)}</span>${isMath?`<span class="mbadge">수학</span>`:""}<span class="count">${count}</span></div>`;
+      const mkTime = (makeupOnlyOn() && examCalMakeupDatesOf(e).has(key)) ? makeupAutoTimeFor(e, key) : "";
+      return `<div class="exam-pill ${tbGroupOf(e).cls} ${state} ${isMath?"math":""}" data-exam="${e.id}" title="${tip}${mkTime ? " · 직보 " + mkTime : ""}"><span class="label">${escapeHtml(label)}</span>${isMath?`<span class="mbadge">수학</span>`:""}${mkTime?`<span class="mk-time">${mkTime}</span>`:""}<span class="count">${count}</span></div>`;
     }).join("");
     const moreHtml = restCount>0
       ? `<button class="more-pill" data-more="${key}">+${restCount}개 더</button>`
@@ -7903,7 +7924,7 @@ function daySummaryHeadText(key){
   const holi = holidayOf(key);
   return `${d.getMonth()+1}월 ${d.getDate()}일 (${weekdayShort(d)})${holi ? " · " + holi : ""}`;
 }
-function daySummaryExamText(key, list, title){
+function daySummaryExamText(key, list, title, isMakeup){
   const calTeacher = (document.getElementById("calFilterTeacher")?.value || "").trim();
   const lines = [daySummaryHeadText(key) + " " + (title || "시험 요약")];
   if(calTeacher) lines.push(`(${calTeacher}T 담당만)`);
@@ -7916,10 +7937,12 @@ function daySummaryExamText(key, list, title){
     const ss = calStudentsForExam(e);
     const label = `${shortSchool(e.school)} ${e.grade||""}`.trim();
     const isMath = !!e.mathDate && e.mathDate === key;
-    bySchool.push(`${label} · ${ss.length}명${isMath ? " · 수학" : ""}`);
-    /* 학교 아래에 학생 이름과 반을 적습니다 */
+    const autoT = isMakeup ? makeupAutoTimeFor(e, key) : "";
+    const exT = isMakeup ? makeupExplicitTimes(e, key) : new Map();
+    bySchool.push(`${label} · ${ss.length}명${isMath ? " · 수학" : ""}${autoT ? " · 직보 " + autoT : ""}`);
+    /* 학교 아래에 학생 이름과 반을 적습니다 (직접 입력한 직보 시간이 있으면 그 시간) */
     [...ss].sort((x,y)=> (x.name||"").localeCompare(y.name||"")).forEach(s=>{
-      bySchool.push(`  - ${s.name}${s.regularClass ? " · " + s.regularClass : ""}`);
+      bySchool.push(`  - ${s.name}${s.regularClass ? " · " + s.regularClass : ""}${exT.has(s.name) ? " · " + timeText(exT.get(s.name)) : ""}`);
     });
     total += ss.length;
     ss.forEach(s=>{
@@ -7946,7 +7969,7 @@ function daySummaryExamText(key, list, title){
 function daySummaryMakeupText(key, list){
   const calTeacher = (document.getElementById("calFilterTeacher")?.value || "").trim();
   /* 직보는 수학 시험 전날이라, 그날 알약이 뜬 학교는 시험 요약과 같은 모양(학교별 인원 · 학생 이름 · 반)으로 먼저 보여줍니다 */
-  const base = daySummaryExamText(key, list, "직보 요약");
+  const base = daySummaryExamText(key, list, "직보 요약", true);
   const lines = [];
 
   const commonRows = [];
