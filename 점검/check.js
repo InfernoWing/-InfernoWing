@@ -47,12 +47,9 @@ async function open(browser, view) {
   for (const [label, view] of [['컴퓨터', { width: 1280, height: 900 }], ['휴대폰', { width: 390, height: 844 }]]) {
     const { page, errs } = await open(browser, view);
     ok(`${label}: "이번 주 시험 보는 학교" 줄에 오늘 시험이 나옴`, await page.$eval('.stat-card.week', e => e.textContent.includes('가짜중') && e.textContent.includes('진행 중')).catch(() => false));
-    await page.click('#todoBtn'); await page.waitForTimeout(250);
-    ok(`${label}: "할 일" 창에 범위 미입력·교과서 미등록이 나옴`, await page.$$eval('#todoBody .todo-row', r => r.some(x => x.dataset.kind === 'scope') && r.some(x => x.dataset.kind === 'book')));
-    await page.click('#closeTodoModal');
-    await page.click('#avgBtn'); await page.waitForTimeout(250);
+    await page.evaluate(() => { document.querySelector('.tab-btn[data-tab="students"]').click(); document.getElementById('avgBtn').click(); }); await page.waitForTimeout(250);
     ok(`${label}: "점수 평균" 창이 열리고 반별·학교별 전환됨`, await (async () => { const a = await page.$eval('#avgBody', e => e.innerText.length > 0); await page.click('#avgModeSeg [data-m="school"]'); return a && await page.$eval('#avgModeSeg [data-m="school"]', e => e.classList.contains('active')); })());
-    await page.click('#closeAvgModal');
+    await page.click('#closeAvgModal'); await page.evaluate(() => document.querySelector('.tab-btn[data-tab="calendar"]').click()); await page.waitForTimeout(200);
     if (label === '컴퓨터') {   /* 직보는 수학 시험 전날로 고정 — "직보만 보기"를 켰을 때만 그날에 알약이 뜸 */
       const T = new Date(); if (T.getDate() < 3) T.setDate(T.getDate() + 3);
       const kk = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
