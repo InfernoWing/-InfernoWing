@@ -64,6 +64,10 @@ async function open(browser, view) {
       await page.evaluate(() => document.getElementById('makeupOnly').click()); await page.waitForTimeout(400);
       const on = await pillDays();
       ok('직보만 보기 켜면 수학 시험 전날에만 알약이 뜸', on.length === 1 && on[0] === eveKey, on.join(','));
+      await page.evaluate(k => document.querySelector(`.day-summary-btn[data-summary="${k}"]`).click(), eveKey); await page.waitForTimeout(250);
+      const msum = await page.$eval('#daySummaryText', e => e.value);
+      ok('직보만 보기 요약에 학교별 학생 이름·반이 나옴', msum.includes('직보 요약') && msum.includes('가짜중') && msum.includes('가짜학생1') && msum.includes('1T1'), msum.split('\n').slice(0, 4).join(' / '));
+      await page.evaluate(() => document.getElementById('daySummaryModal').classList.remove('active'));
       await page.evaluate(() => document.getElementById('makeupOnly').click()); await page.waitForTimeout(300);
     }
     /* 검색 목록은 길게 늘어나지 않음 — 휴대폰 자동완성 2곳 이하, 최근 검색어 2개 이하 */

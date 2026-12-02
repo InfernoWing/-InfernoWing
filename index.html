@@ -7903,9 +7903,9 @@ function daySummaryHeadText(key){
   const holi = holidayOf(key);
   return `${d.getMonth()+1}월 ${d.getDate()}일 (${weekdayShort(d)})${holi ? " · " + holi : ""}`;
 }
-function daySummaryExamText(key, list){
+function daySummaryExamText(key, list, title){
   const calTeacher = (document.getElementById("calFilterTeacher")?.value || "").trim();
-  const lines = [daySummaryHeadText(key) + " 시험 요약"];
+  const lines = [daySummaryHeadText(key) + " " + (title || "시험 요약")];
   if(calTeacher) lines.push(`(${calTeacher}T 담당만)`);
   lines.push("");
 
@@ -7945,9 +7945,9 @@ function daySummaryExamText(key, list){
 }
 function daySummaryMakeupText(key, list){
   const calTeacher = (document.getElementById("calFilterTeacher")?.value || "").trim();
-  const lines = [daySummaryHeadText(key) + " 직보 요약"];
-  if(calTeacher) lines.push(`(${calTeacher}T 담당만)`);
-  lines.push("");
+  /* 직보는 수학 시험 전날이라, 그날 알약이 뜬 학교는 시험 요약과 같은 모양(학교별 인원 · 학생 이름 · 반)으로 먼저 보여줍니다 */
+  const base = daySummaryExamText(key, list, "직보 요약");
+  const lines = [];
 
   const commonRows = [];
   /* 선생님별로 먼저 묶습니다 — 시간을 안 넣는 선생님이 훨씬 많아서, 시간대로 먼저 나누면
@@ -7971,7 +7971,7 @@ function daySummaryMakeupText(key, list){
     });
   });
 
-  if(!commonRows.length && teacherMap.size === 0) return lines.concat(["직보 일정이 없어요."]).join("\n");
+  if(!commonRows.length && teacherMap.size === 0) return base;
 
   if(commonRows.length){
     lines.push("■ 전체 공통 일정");
@@ -7987,7 +7987,7 @@ function daySummaryMakeupText(key, list){
       lines.push(`${t}${t==="담임 미지정"?"":"T"} ${entries.length}명: ${names.join(", ")}`);
     });
   }
-  return lines.join("\n");
+  return base + "\n\n■ 직접 입력한 직보 일정\n" + lines.join("\n");
 }
 function daySummaryText(key){
   const list = visibleExamsForDate(key);
