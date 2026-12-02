@@ -76,6 +76,16 @@ async function open(browser, view) {
     /* 검색 목록은 길게 늘어나지 않음 — 휴대폰 자동완성 2곳 이하, 최근 검색어 2개 이하 */
     await page.evaluate(() => { const i = document.getElementById('calSchoolSearch'); i.value = '가'; i.dispatchEvent(new Event('input', { bubbles: true })); });
     if (label === '휴대폰') ok('휴대폰: 학교 검색 자동완성이 2곳 이하', await page.$eval('#calSchoolSearch', e => e.getAttribute('list')) === 'calSchoolList' && await page.$$eval('#calSchoolList option', o => o.length <= 2));
+    if (label === '휴대폰') {   /* 휴대폰 세로 달력: 처음엔 목록, "달력"을 누르면 한 화면에 한 달 + 날짜 누르면 아래에 그날 시험, "목록"으로 되돌아감 */
+      ok('휴대폰: 처음엔 지금처럼 목록으로 열림', await page.$eval('#calList', e => getComputedStyle(e).display !== 'none') && !(await page.$eval('#calGridWrap', e => e.classList.contains('phone-fit'))));
+      await page.click('#calViewToggle [data-view="grid"]'); await page.waitForTimeout(250);
+      ok('휴대폰: "달력"을 누르면 옆으로 밀지 않아도 한 달이 화면에 들어감', await page.evaluate(() => document.getElementById('calGridWrap').classList.contains('phone-fit') && document.getElementById('calGrid').scrollWidth <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1));
+      const tkey = await page.evaluate(() => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); });
+      await page.evaluate(k => document.querySelector(`#calGrid .cal-cell[data-date="${k}"]`).click(), tkey); await page.waitForTimeout(200);
+      ok('휴대폰 달력: 날짜를 누르면 아래에 그날 시험이 나옴', await page.$eval('#calDayPanel', e => e.innerText.includes('가짜중') && e.querySelectorAll('.cl-item').length >= 1));
+      await page.click('#calViewToggle [data-view="list"]'); await page.waitForTimeout(250);
+      ok('휴대폰: "목록"으로 되돌아오면 지금 모양 그대로', await page.$eval('#calList', e => getComputedStyle(e).display !== 'none') && await page.$eval('#calDayPanel', e => getComputedStyle(e).display === 'none'));
+    }
     await page.evaluate(() => { localStorage.setItem('kladi_recentsearch', JSON.stringify(['가나', '가락', '가원', '가람'])); document.querySelector('.tab-btn[data-tab="students"]').click(); document.getElementById('studentSearch').dispatchEvent(new Event('input', { bubbles: true })); });
     await page.waitForTimeout(400);
     ok(`${label}: 최근 검색어가 2개만 보임`, await page.$$eval('#recentSearch .rs-chip:not(.clear)', c => c.length) === 2);

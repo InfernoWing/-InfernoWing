@@ -1090,6 +1090,28 @@
   .name-cell .stu-link{cursor:pointer; border-bottom:1.5px dotted var(--c22);}
   .name-cell .stu-link:hover{color:var(--rust); border-bottom-color:var(--rust);}
 
+
+  /* 휴대폰 세로 달력: 한 달이 화면에 딱 들어가고, 날짜를 누르면 아래에 그날 시험 목록이 펼쳐집니다 */
+  .cal-day-panel{margin-top:10px;}
+  @media (max-width:700px){
+    .cal-scroll.phone-fit{overflow-x:visible; padding-bottom:0;}
+    .cal-scroll.phone-fit .cal-inner{min-width:0;}
+    .cal-scroll.phone-fit .cal-grid{gap:2px;}
+    .cal-scroll.phone-fit .cal-dow{font-size:11px; padding-bottom:2px;}
+    .cal-scroll.phone-fit .cal-cell{min-height:58px; padding:2px; border-radius:6px; cursor:pointer; min-width:0; overflow:hidden;}
+    .cal-scroll.phone-fit .cal-cell .num{font-size:11px; margin-bottom:1px;}
+    .cal-scroll.phone-fit .cal-cell .num .hol{display:none;}
+    .cal-scroll.phone-fit .cal-cell .num .day-summary-btn{display:none;}
+    .cal-scroll.phone-fit .cal-cell .dnum{min-width:18px; height:18px; border-radius:9px;}
+    .cal-scroll.phone-fit .cal-cell .pills{gap:1px; margin-top:1px;}
+    .cal-scroll.phone-fit .cal-cell .exam-pill{padding:0 2px; font-size:10px; line-height:14px; border-radius:4px; gap:0; justify-content:center; min-height:0;}
+    .cal-scroll.phone-fit .cal-cell .exam-pill .count,
+    .cal-scroll.phone-fit .cal-cell .exam-pill .mk-time{display:none;}
+    .cal-scroll.phone-fit .cal-cell .exam-pill .label{text-overflow:clip;}
+    .cal-scroll.phone-fit .cal-cell .pc-more{display:block; text-align:center; font-size:10px; font-weight:700; color:var(--c2); line-height:12px;}
+    .cal-scroll.phone-fit .cal-cell.sel{box-shadow:inset 0 0 0 2px var(--mustard);}
+  }
+
   /* 캘린더 목록 보기 (모바일 친화) */
   .view-toggle{display:inline-flex; background:var(--c7); border-radius:8px; padding:3px; gap:3px;}
   .view-toggle button{border:none; background:transparent; font-family:inherit; font-weight:800;
@@ -2018,7 +2040,7 @@
         </div>
       </div>
     </div>
-    <p class="hint-line">알약을 누르면 상세 정보와 학생 명단이 열려요. 달력을 <b>옆으로 밀면 이전·다음 달</b>로 넘어가요.</p>
+    <p class="hint-line" id="calHint">알약을 누르면 상세 정보와 학생 명단이 열려요. 달력을 <b>옆으로 밀면 이전·다음 달</b>로 넘어가요.</p>
     <div class="cal-legend" id="calLegend"></div>
     <div class="cal-scroll" id="calGridWrap">
       <div class="cal-inner">
@@ -2026,6 +2048,7 @@
         <div class="cal-grid" id="calGrid" style="margin-top:6px;"></div>
       </div>
     </div>
+    <div class="cal-day-panel" id="calDayPanel" style="display:none;"></div>
     <div class="cal-list" id="calList" style="display:none;"></div>
   </section>
 
@@ -7463,6 +7486,56 @@ document.querySelectorAll("#calViewToggle button").forEach(b=> b.addEventListene
   calView = b.dataset.view; renderCalendar();
 }));
 
+/* 휴대폰 세로 달력: 화면이 좁고 "달력" 보기일 때 */
+const phoneMQ = window.matchMedia("(max-width:700px)");
+function calPhoneFit(){ return phoneMQ.matches && calView==="grid"; }
+phoneMQ.addEventListener("change", ()=>{ if(typeof renderCalendar==="function") renderCalendar(); });
+let calSelDay = null;   /* 휴대폰 달력에서 누른 날짜 */
+
+/* 휴대폰 달력 아래: 누른 날짜의 시험 목록 (목록 보기와 같은 모양) */
+function renderCalDayPanel(ve){
+  const box = document.getElementById("calDayPanel");
+  const tk = dateKey(today.getFullYear(), today.getMonth(), today.getDate());
+  const monthPrefix = dateKey(viewYear, viewMonth, 1).slice(0,7);
+  if(!calSelDay || !calSelDay.startsWith(monthPrefix)){
+    const daysInMonth = new Date(viewYear, viewMonth+1, 0).getDate();
+    let pick = tk.startsWith(monthPrefix) ? tk : null;
+    for(let d=1; !pick && d<=daysInMonth; d++){
+      const k = dateKey(viewYear, viewMonth, d);
+      if(visibleExamsForDate(k, ve).length) pick = k;
+    }
+    calSelDay = pick || dateKey(viewYear, viewMonth, 1);
+    document.querySelectorAll("#calGrid .cal-cell.sel").forEach(c=> c.classList.remove("sel"));
+    document.querySelector(`#calGrid .cal-cell[data-date="${calSelDay}"]`)?.classList.add("sel");
+  }
+  const key = calSelDay;
+  const list = visibleExamsForDate(key, ve);
+  const dt = toDate(key), dow = weekdayShort(dt);
+  const dowCls = dow==="토" ? "sat" : dow==="일" ? "sun" : "";
+  const holi = holidayOf(key);
+  const body = list.length ? list.map(e=>{
+    const count = calStudentsForExam(e).length;
+    const scope = e.examScope ? escapeHtml(e.examScope.split("\n")[0].slice(0,34))
+                : (unitsOf(e).length ? escapeHtml(unitsOf(e).join(" · ").slice(0,40)) : "시험 범위 미입력");
+    const isMath = !!e.mathDate && e.mathDate === key;
+    const mk = (makeupOnlyOn() && examCalMakeupDatesOf(e).has(key)) ? makeupAutoTimeFor(e, key) : "";
+    return `<button class="cl-item ${tbGroupOf(e).cls} ${isMath?"math":""}" data-exam="${e.id}">
+      <span>${escapeHtml(shortSchool(e.school))} ${escapeHtml(e.grade||"")}${isMath?` <span class="mbadge">수학</span>`:""}
+        <span class="sub">${scope}${mk?` · 직보 ${mk}`:""}</span></span>
+      <span class="cnt">${count}명</span>
+    </button>`;
+  }).join("") : `<div class="cl-empty" style="padding:14px 6px;">이날은 표시할 시험이 없어요.</div>`;
+  box.innerHTML = `<div class="cl-day ${key===tk?"today":""} ${key<tk?"past":""} ${holi?"holi":""}">
+    <div class="cl-head">
+      <span class="d">${toDate(key).getMonth()+1}월 ${toDate(key).getDate()}일<span class="dow ${dowCls}">(${dow})</span>${holi?` <span class="hol-tag">${escapeHtml(holi)}</span>`:""}${key===tk?' <span class="dday-sm now">오늘</span>':''}</span>
+      <span class="cl-head-right"><span class="n">${list.length}건</span>${list.length?`<button class="day-summary-btn" data-summary="${key}">요약</button>`:""}</span>
+    </div>
+    <div class="cl-body">${body}</div>
+  </div>`;
+  box.querySelectorAll(".cl-item").forEach(b=> b.addEventListener("click", ()=> openDetailModal(b.dataset.exam, null)));
+  box.querySelectorAll(".day-summary-btn").forEach(b=> b.addEventListener("click", ()=> openDaySummaryModal(b.dataset.summary)));
+}
+
 /* 이번 달 목록 보기에서 지난 날짜를 펼쳐 볼지 (기본은 접어서 오늘부터 보이게) */
 let calListShowPast = false;
 
@@ -7539,8 +7612,14 @@ function renderCalendar(){
   document.getElementById("monthLabel").innerHTML = `${viewYear}년 ${viewMonth+1}월 <span class="caret">▾</span>`;
   if(monthPicker.classList.contains("open")) renderMonthPicker();
 
+  const fit = calPhoneFit();   /* 휴대폰 세로: 한 달이 화면에 딱 맞는 달력 */
   document.querySelectorAll("#calViewToggle button").forEach(b=> b.classList.toggle("active", b.dataset.view===calView));
   document.getElementById("calGridWrap").style.display = calView==="grid" ? "" : "none";
+  document.getElementById("calGridWrap").classList.toggle("phone-fit", fit);
+  document.getElementById("calDayPanel").style.display = fit ? "" : "none";
+  document.getElementById("calHint").innerHTML = fit
+    ? "날짜를 누르면 아래에 그날 시험이 나와요. 시험을 누르면 상세 정보와 학생 명단이 열려요."
+    : "알약을 누르면 상세 정보와 학생 명단이 열려요. 달력을 <b>옆으로 밀면 이전·다음 달</b>로 넘어가요.";
   document.getElementById("calList").style.display = calView==="list" ? "flex" : "none";
   document.getElementById("calLegend").style.display = "flex";   /* 범례는 교과서 거르기 단추라 목록 보기에도 둡니다 */
   if(calView==="list"){ renderCalListView(); renderCalLegend(null, false); return; }
@@ -7564,13 +7643,13 @@ function renderCalendar(){
     const holi = holidayOf(key);
 
     const openCell = expandedDays.has(key);
-    const shown = openCell ? dayExams : dayExams.slice(0, MAX_PILLS);
+    const shown = fit ? dayExams.slice(0, 2) : (openCell ? dayExams : dayExams.slice(0, MAX_PILLS));
     const restCount = dayExams.length - shown.length;
     const tKey = dateKey(today.getFullYear(), today.getMonth(), today.getDate());
     const pillsHtml = shown.map(e=>{
       const count = calStudentsForExam(e).length;
       /* 날짜만 봐도 중간·기말은 알 수 있어서 알약에서는 뺐습니다 */
-      const label = `${shortSchool(e.school)} ${e.grade||""}`.trim();
+      const label = fit ? shortSchool(e.school).replace(/[중초고]$/,"") : `${shortSchool(e.school)} ${e.grade||""}`.trim();
       const full = `${e.school||""} ${e.grade||""} ${e.examName||""}`.trim();
       /* 직보만 보기에서는 "진행중/이미 끝남" 표시(테두리 강조·흐리게)를 빼서, 그날 직보가 있는 학교끼리
          디자인이 서로 달라 보이지 않게 합니다 — 시험 기간과는 상관없이 그 학교의 직보가 그날 있다는 뜻이라서요. */
@@ -7581,24 +7660,28 @@ function renderCalendar(){
       const mkTime = (makeupOnlyOn() && examCalMakeupDatesOf(e).has(key)) ? makeupAutoTimeFor(e, key) : "";
       return `<div class="exam-pill ${tbGroupOf(e).cls} ${state} ${isMath?"math":""}" data-exam="${e.id}" title="${tip}${mkTime ? " · 직보 " + mkTime : ""}"><span class="label">${escapeHtml(label)}</span>${isMath?`<span class="mbadge">수학</span>`:""}${mkTime?`<span class="mk-time">${mkTime}</span>`:""}<span class="count">${count}</span></div>`;
     }).join("");
-    const moreHtml = restCount>0
+    const moreHtml = fit ? (restCount>0 ? `<span class="pc-more">+${restCount}</span>` : "") : restCount>0
       ? `<button class="more-pill" data-more="${key}">+${restCount}개 더</button>`
       : (openCell && dayExams.length > MAX_PILLS
           ? `<button class="more-pill open" data-more="${key}">접기</button>` : "");
     /* 시험이 하나라도 있는 날엔 "요약" 링크를 하나 더 둡니다 — 눌러 큰 창을 안 열어도 그날 전체가 텍스트로 보입니다 */
-    const summaryHtml = dayExams.length
+    const summaryHtml = (dayExams.length && !fit)
       ? `<button class="day-summary-btn" data-summary="${key}">요약</button>` : "";
 
     const isPast = key < dateKey(today.getFullYear(), today.getMonth(), today.getDate());
-    html += `<div class="cal-cell ${isToday?"today":""} ${isPast?"past":""} ${dowClass} ${holi?"holi":""} ${openCell&&dayExams.length>MAX_PILLS?"open":""}" data-date="${key}"${holi?` title="${escapeHtml(holi)}"`:""}>
+    html += `<div class="cal-cell ${isToday?"today":""} ${isPast?"past":""} ${dowClass} ${holi?"holi":""} ${!fit&&openCell&&dayExams.length>MAX_PILLS?"open":""} ${fit&&key===calSelDay?"sel":""}" data-date="${key}"${holi?` title="${escapeHtml(holi)}"`:""}>
       <div class="num"><span class="dnum">${d}</span>${holi?`<span class="hol">${escapeHtml(holi)}</span>`:""}${summaryHtml}</div>
       <div class="pills">${pillsHtml}${moreHtml}</div>
     </div>`;
   }
   grid.innerHTML = html;
   grid.querySelectorAll(".exam-pill").forEach(p=>{
-    p.addEventListener("click", (ev)=>{ ev.stopPropagation(); openDetailModal(p.dataset.exam, null); });
+    p.addEventListener("click", (ev)=>{ if(fit) return; ev.stopPropagation(); openDetailModal(p.dataset.exam, null); });
   });
+  if(fit){
+    grid.querySelectorAll(".cal-cell[data-date]").forEach(c=> c.addEventListener("click", ()=>{ calSelDay = c.dataset.date; renderCalendar(); }));
+    renderCalDayPanel(ve);
+  }
   grid.querySelectorAll(".more-pill").forEach(b=>{
     /* 새 창 대신 그 칸을 아래로 늘려 전부 보여줍니다 (다시 누르면 접힘) */
     b.addEventListener("click", (ev)=>{
